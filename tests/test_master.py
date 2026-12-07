@@ -220,3 +220,41 @@ def test_load_masterはclist失敗時に取引所公式にフォールバック(
     monkeypatch.setattr(master, "SNAPSHOT", tmp_path / "master.json")
     recs = master.load_master()
     assert [r["ticker"] for r in recs] == ["600000", "000001"]
+
+
+def _rec(ticker):
+    return {"ticker": ticker, "name": "銘柄" + ticker, "exchange": "上海", "fields": {}}
+
+
+def test_load_masterは部分データを破棄してスナップショットを使う(monkeypatch, tmp_path):
+    from src import master
+
+    import json
+
+    snap = [_rec(f"600{i:03d}") for i in range(10)]
+    snap_path = tmp_path / "master.json"
+    snap_path.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(master, "fetch_all",
+                        lambda: [_rec("600000"), _rec("600001")])
+    monkeypatch.setattr(master, "MIN_MASTER_RECORDS", 5)
+    monkeypatch.setattr(master, "SNAPSHOT", snap_path)
+    recs = master.load_master()
+    assert [r["ticker"] for r in recs] == [r["ticker"] for r in snap]
+    # 部分データでスナップショットを上書きしていないこと
+    assert len(json.loads(snap_path.read_text(encoding="utf-8"))) == 10
+
+
+def test_load_masterは健全な取得ではスナップショットを更新する(monkeypatch, tmp_path):
+    from src import master
+
+    import json
+
+    snap_path = tmp_path / "master.json"
+    snap_path.write_text(json.dumps([_rec("600000")], ensure_ascii=False), encoding="utf-8")
+    fresh = [_rec(f"600{i:03d}") for i in range(10)]
+    monkeypatch.setattr(master, "fetch_all", lambda: fresh)
+    monkeypatch.setattr(master, "MIN_MASTER_RECORDS", 5)
+    monkeypatch.setattr(master, "SNAPSHOT", snap_path)
+    recs = master.load_master()
+    assert [r["ticker"] for r in recs] == [r["ticker"] for r in fresh]
+    assert len(json.loads(snap_path.read_text(encoding="utf-8"))) == 10

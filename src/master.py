@@ -52,6 +52,12 @@ PROBE_RANGES = (
 SHANGHAI = "上海"
 SHENZHEN = "深セン"
 
+# 取得件数の健全性チェック下限。EastMoney の clist がエラーを返さずに
+# 途中で打ち切られたページを返すことがあり（2026-11-27/12-01/12-04 に 199 件を記録）、
+# そのまま公開・スナップショット上書きするとサイトが欠損する。通常は約5,300件のため、
+# これを大きく下回る取得結果は部分データとみなして破棄する。
+MIN_MASTER_RECORDS = 4000
+
 
 def sector_of(fields: dict) -> str | None:
     """clist の fields から業種（f100）を取り出す（"-"/空は None）。"""
@@ -317,6 +323,16 @@ def load_master(fetch: bool = True) -> list[dict]:
     if records is None:
         records = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
         log.info("フォールバックスナップショット利用: %s 銘柄", len(records))
+    elif len(records) < MIN_MASTER_RECORDS:
+        # 部分データの可能性があるため公開・スナップショット上書きはしない。
+        # スナップショットがあれば（件数が上回る場合のみ）そちらを使う。
+        log.warning("取得件数が少なすぎるため破棄: %s 件（下限 %s 件）",
+                    len(records), MIN_MASTER_RECORDS)
+        if SNAPSHOT.is_file():
+            snap = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+            if len(snap) > len(records):
+                log.info("フォールバックスナップショット利用: %s 銘柄", len(snap))
+                return snap
     else:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         SNAPSHOT.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
