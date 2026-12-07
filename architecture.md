@@ -43,3 +43,4 @@ API キー不要（EastMoney・Yahoo・取引所公式データはすべて匿�
 
 - 更新: 平日 09:30 UTC（JST 18:30）に schedule 実行＋手動 dispatch。成功時 `[skip ci]` で main に push。
 - ローカル開発: `run_local.sh`（プレビュー）、`.venv/bin/python -m pytest tests/ -q`（テスト）。
+- 既知の問題（2026-12-07記録）: EastMoney の clist がエラーを出さずに約200件のみ返すことがあり（11/27・12/1・12/4 に発生）、そのまま `latest.json` と `data/master.json` を上書きしてサイトが欠損する。`src/master.py` の `MIN_MASTER_RECORDS`（4000件下限）で部分データを破棄・スナップショット優先とする対策済み。対策完了まで定期更新を一時停止中（VM cron の chtick 行をコメントアウト）。再開時は cron のコメントアウトを外すだけ。再開初回は clist 正常取得でスナップショットも自動修復される。
